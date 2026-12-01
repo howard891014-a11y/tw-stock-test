@@ -17,6 +17,17 @@ const sql={async query(q,args){if(q===DATES_QUERY)return [dates];if(q.includes('
  assert.equal(r.sourceQuality.origin,'Neon PostgreSQL');assert.ok(r.coreCount<=5&&r.extendedCount<=5);assert.equal(new Set([...r.core,...r.extended].map(x=>x.stock_code)).size,r.coreCount+r.extendedCount);
  assert.equal(r.paperTradingReady,false);
  assert.ok(!FEATURE_QUERY.toLowerCase().includes('supabase'));
+ // A missing intermediate XY day must not shift the T-3 comparison.
+ // Require exact date joins in both stock and sector features; never LAG on sparse XY rows.
+ const flows=FEATURE_QUERY.slice(FEATURE_QUERY.indexOf('stockflows AS MATERIALIZED'),FEATURE_QUERY.indexOf('latest AS('));
+ assert.equal((flows.match(/JOIN sessions past ON past\.k=a\.k-3/g)||[]).length,2);
+ assert.match(flows,/JOIN market_business_xy2_stock_daily prev ON prev\.trade_date=past\.trade_date\s+AND prev\.market=sf\.market AND prev\.stock_code=sf\.stock_code/);
+ assert.match(flows,/JOIN market_business_xy2_topic_daily prev ON prev\.trade_date=past\.trade_date\s+AND prev\.tag_id=t\.tag_id/);
+ assert.doesNotMatch(flows,/LAG\s*\(/i);
+ assert.match(FEATURE_QUERY,/l\.flow5_prev3 IS NOT NULL/);
+ assert.match(FEATURE_QUERY,/t\.sector_flow_prev3 IS NOT NULL/);
+ const empty={...sql,async query(q,args){if(q===FEATURE_QUERY)return [];return sql.query(q,args)}};
+ await assert.rejects(getFeaturedDaily({sql:empty,inputsFetcher:async()=>fixture,skipConnectionCheck:true}),/完整排名母體/);
  const bad={...sql,async query(q,args){if(q===DATES_QUERY)return [{...dates,latest_w3:'2026-01-01'}];return sql.query(q,args)}};
  await assert.rejects(getFeaturedDaily({sql:bad,inputsFetcher:async()=>fixture,skipConnectionCheck:true}),/截止日期不同/);
  const badW3={...sql,async query(q,args){if(q===DATES_QUERY)return [dates];if(q.includes('FROM market_w3_run_daily WHERE trade_date='))return[{trade_date:day,regime:'RiskOff',model_version:'W3-D.1.2'}];return sql.query(q,args)}};
