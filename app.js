@@ -6042,6 +6042,7 @@ async function refreshSettingsAccessEntry(){
   if(!entry)return;
   const requestSeq=++settingsAccessRequestSeq;
   entry.hidden=true; // Fail closed, including when a previous admin session is revoked.
+  const replay=$("szW3UpgradeReplay");if(replay)replay.hidden=true;
   try{
     const response=await fetch('/api/access?action=status',{
       method:'GET',credentials:'same-origin',cache:'no-store'
@@ -6051,11 +6052,23 @@ async function refreshSettingsAccessEntry(){
     if(requestSeq!==settingsAccessRequestSeq)return;
     if($("settingsModal")?.classList.contains("hidden"))return;
     entry.hidden=!(status?.authorized===true&&status?.role==='admin');
+    if(replay)replay.hidden=entry.hidden;
   }catch(e){
     // Network/authorization errors must never expose the admin entry.
     if(requestSeq===settingsAccessRequestSeq)entry.hidden=true;
   }
 }
+$('szW3UpgradeReplay')?.addEventListener('click',async e=>{
+  const button=e.currentTarget,status=$('szW3UpgradeReplayStatus');
+  button.disabled=true;status.textContent='正在以正式 W3 引擎重新運算前次已驗證交易日';
+  try{
+    const response=await fetch('/api/market-dynamic?action=upgrade-replay',{method:'POST',credentials:'same-origin',headers:{'x-stockzone-access':'1'},cache:'no-store'});
+    const data=await readJson(response,'新版 W3 重算');if(!response.ok||!data.ok)throw new Error(data.error||'重算失敗');
+    status.textContent=`${data.date} ${data.regime==='RiskOn'?'多頭環境':'空頭環境'}｜${data.alreadyCurrent?'已是新版':'重算完成'}`;
+    await loadMarketDynamic(true);
+  }catch(err){status.textContent=`重算未完成：${err.message||err}`}
+  finally{button.disabled=false}
+});
 document.querySelectorAll(".settings-open").forEach(btn=>btn.addEventListener("click",()=>{
   $("settingsModal")?.classList.remove("hidden");
   void refreshSettingsAccessEntry();
