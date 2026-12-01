@@ -5641,7 +5641,7 @@ function renderMarketTurnConditions(){
     asOf.textContent='正式條件數值將在下一次 W3 運算後更新；目前僅顯示條件說明，不推估達標結果。';
     const explanations=[
       ['強力反攻','法人 Z ≥2.0；當日上漲家數比 ≥80%'],
-      ['綜合復甦','資金、當日與五日廣度、MA20、三日動能及風險分數共同確認'],
+      ['綜合復甦','廣度與法人資金先確認改善，再維持健康；配合 MA20、三日動能及風險分數'],
       ['多頭結構修復','連續兩日均線與斜率轉強、維持 OFF 期間、風險分數共同確認']
     ];
     for(const [label,description] of explanations){
@@ -5655,7 +5655,7 @@ function renderMarketTurnConditions(){
   const allMet=turn.routes.filter(r=>r.matched);
   overview.textContent=allMet.length?`${allMet.map(x=>x.label).join('、')}已達標`:turn.routes.map(r=>`${r.label==='強力反攻'?'強攻':r.label==='綜合復甦'?'復甦':'結構'} ${r.passed||0}/${r.total||0}`).join(' · ');
   const stale=model.stale||!model.isLiveModel||turn.date!==model.sourceDate;
-  asOf.textContent=`判定日 ${turn.date}｜${stale?'歷史判讀，非當日正式訊號':turn.regimeBefore==='RiskOff'?'當日為空頭轉折判定':'當日已處於多頭環境，條件供參考'}`;
+  asOf.textContent=`判定日 ${turn.date}｜${model.recoveryRevision!=='2.7.1.1'?'舊版綜合復甦快照，待正式重算｜':''}${stale?'歷史判讀，非當日正式訊號':turn.regimeBefore==='RiskOff'?'當日為空頭轉折判定':'當日已處於多頭環境，條件供參考'}`;
   for(const route of turn.routes){
     const card=document.createElement('section');card.className='md-turn-route'+(route.matched?' is-met':'');
     const title=document.createElement('div');title.className='md-turn-route-heading';
