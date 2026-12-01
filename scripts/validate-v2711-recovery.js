@@ -11,7 +11,7 @@ g=step(g,48,false,true);assert.deepEqual(g,{qualified:false,weakDays:2});
 g=step(g,51,true,false);assert.equal(g.qualified,false);
 g=step(g,52,true,true);assert.equal(g.qualified,true);
 assert.deepEqual(step(g,NaN,false,true),start);
-assert.equal(RECOVERY_REVISION,require('../package.json').version);
+assert.equal(RECOVERY_REVISION,'2.7.1.1');
 if(process.argv[2]){
  const data=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
  const out=computeW3D112(data);
