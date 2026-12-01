@@ -5,6 +5,16 @@ module.exports=async function handler(req,res){
   if(String(req.query?.sz_shadow||'')==='d111')return require('../lib/api-routes/w3-shadow').d111(req,res);
   if(String(req.query?.sz_shadow||'')==='d112')return require('../lib/api-routes/w3-shadow').d112(req,res);
   try{
+    if(String(req.query?.action||'')==='upgrade-replay'){
+      const access=require('../lib/access-core');
+      if(req.method!=='POST')return res.status(405).json({ok:false,error:'POST only'});
+      if(!access.enforced()||!access.sameOrigin(req))return res.status(403).json({ok:false,error:'ADMIN_ONLY'});
+      const session=await access.sessionFromCookie(req.headers?.cookie);
+      if(session?.role!=='admin')return res.status(403).json({ok:false,error:'ADMIN_ONLY'});
+      res.setHeader('Cache-Control','no-store');
+      const result=await require('../lib/market-dynamic').recalculateLastVerifiedW3();
+      return res.status(200).json(result);
+    }
     if(req.method&&req.method!=='GET')return res.status(405).json({ok:false,error:'GET only'});
     // v2.7.1.0: independent macro cards. No W3 formula recomputation and no
     // external scraper for whole-account official credit maintenance.

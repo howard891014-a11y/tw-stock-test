@@ -805,6 +805,9 @@ module.exports=async function handler(req,res){
       const published=Object.values(prior.attempts||{}).some(x=>
         x?.date===today&&x.snapshotOk===true);
       if(ready){
+        // Collect the same official EOD close consumed by market dynamics BEFORE publication.
+        try{archive=await require('../lib/market-index-eod').getMarketIndexQuote()}
+        catch(e){archive={ok:false,error:String(e?.message||e)}}
         if(!published){
           try{priceSnapshot=await require('../lib/market-dynamic').refreshMarketPriceSnapshot({tradeDate:today})}
           catch(e){priceSnapshot={ok:false,error:String(e?.message||e)}}
@@ -815,9 +818,6 @@ module.exports=async function handler(req,res){
           try{maintenance=await runStorageMaintenance({sql})}
           catch(e){maintenance={ok:false,error:String(e?.message||e)}}
         }
-        // Official index / market turnover is independently rate limited and cached.
-        try{archive=await require('../lib/market-index-eod').getMarketIndexQuote()}
-        catch(e){archive={ok:false,error:String(e?.message||e)}}
       }
       await schedulePlan.savePriceAttempt(sql,slot,today,state,{
         markets:current.gate.latestByMarket||{},error:error||null,
