@@ -15,17 +15,37 @@
     }
   };
   function addText(tag,clazz,text){const e=document.createElement(tag);if(clazz)e.className=clazz;e.textContent=String(text);return e;}
+  const number=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v));
+  const fmt=(v,d=2)=>number(v)?Number(v).toFixed(d):'缺資料';
+  const score=v=>number(v)?(Number(v)*100).toFixed(1):'—';
+  function reasons(item){
+    const details=addText('div','sz-featured-reasons',''),d=item.diagnostics;
+    if(!d){details.append(addText('p','','此為舊版封存，當時未保存選股因子，無法還原真實原因。'));return details;}
+    const lines=[
+      ['入選產業',item.tag_name||item.tag_id||'缺資料'],
+      ['第一階段',`${d.strong?'強勢型通過':''}${d.strong&&d.emerging?'、':''}${d.emerging?'轉強型通過':''}；成交金額 ${number(d.trade_value)?fmt(d.trade_value/1e8)+' 億':'缺資料'}，20日均額 ${number(d.avg_value20)?fmt(d.avg_value20/1e8)+' 億':'缺資料'}`],
+      ['第三階段','通過原版 S3 低波動篩除；SD20/MA20 '+(number(d.volatilityRatio)?fmt(d.volatilityRatio*100)+'%':'缺資料')],
+      ['第二階段',`採用${d.selectedBranch==='strong'?'強勢型':'轉強型'}；強勢 ${score(d.scoreStrong)}／轉強 ${score(d.scoreEmerging)}；資格線 ${score(d.threshold)} 分`],
+      ['四項因子百分位',`個股相對漲幅 ${score(d.ps)}、產業相對漲幅 ${score(d.pi)}、個股資金改善 ${score(d.pf)}、產業資金改善 ${score(d.pd)}`],
+      ['個股動能',`3日 ${fmt(d.ret3)}%、5日 ${fmt(d.ret5)}%、20日 ${fmt(d.ret20)}%、MA20乖離 ${fmt(d.ma20GapPct)}%`],
+      ['產業及法人',`產業相對5日 ${fmt(d.relative_industry_ret5)}%；個股資金 ${fmt(d.flow5)}、改善 ${fmt(d.dflow5_3)}；產業資金 ${fmt(d.sector_flow5)}、改善 ${fmt(d.delta_sector_flow)}`],
+      ['研究觀察（不參與評分）',`近5日上漲 ${d.momentumPositiveDays??'—'} 日，漲幅逐日增加 ${d.momentumAccelerationDays??'—'} 次；個股／產業資金改善 ${d.stockFlowImprovingDays??'—'}／${d.sectorFlowImprovingDays??'—'} 次`],
+      ['近5日漲幅', (d.series||[]).slice(-5).map(x=>`${x.day} ${fmt(x.returnPct)}%`).join('、')||'缺資料']
+    ];
+    for(const [label,value] of lines){const line=addText('p','','');line.append(addText('b','',label+'：'),document.createTextNode(value));details.append(line);}
+    return details;
+  }
   function draw(list,id,empty){const host=$(id);if(!host)return;host.replaceChildren();
     if(list.length===0){host.append(addText('p','sz-featured-empty',empty));return;}
     for(const item of list){
-      const row=addText('div','sz-featured-stock','');
+      const detail=addText('details','sz-featured-detail','');
+      const row=addText('summary','sz-featured-stock','');
       row.append(addText('span','sz-featured-rank',String(item.rank||'—')));
       const title=addText('div','sz-featured-name','');
       title.append(addText('b','',item.stock_name||item.stock_code));
-      title.append(addText('small','',`${item.stock_code} · ${item.market||'市場未載入'}`));
-      row.append(title);
-      if(Number.isFinite(Number(item.s2r3Score)))row.append(addText('span','sz-featured-score',Number(item.s2r3Score).toFixed(3)));
-      host.append(row);
+      title.append(addText('small','',`${item.stock_code} · ${item.market||'市場未載入'} · 點開原因`));
+      row.append(title,addText('span','sz-featured-score',score(item.s2r3Score)+' 分'));
+      detail.append(row,reasons(item));host.append(detail);
     }
   }
   function render(payload){
@@ -47,32 +67,41 @@
     draw(extended,'szFeaturedExtendedList',payload.scene==='OFF'?'OFF防禦中，今天不延伸。':'無符合延伸品質門檻的股票。');
     $('szFeaturedNote').textContent='此區顯示T日研究訊號，不是當下即時股價；延伸只供觀察，不自動下單。模擬交易進出場、OFF隔日開盤清倉及手續費另行驗證。';
   }
-  let pending=null;
-  async function load(){
+  const CACHE_KEY='sz-featured-published-v2714';
+  let cached=null,lastAttemptSlot=null,pending=null;
+  function clock(){
+    const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+    const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));const day=`${p.year}-${p.month}-${p.day}`,hour=Number(p.hour),minute=Number(p.minute);
+    return {day,slot:day+'|'+(hour>=22||hour<2?`${hour}:${Math.floor(minute/20)}`:'day')};
+  }
+  function readCache(){if(cached)return cached;try{cached=JSON.parse(localStorage.getItem(CACHE_KEY)||'null');}catch{}return cached;}
+  function writeCache(value){cached=value;try{localStorage.setItem(CACHE_KEY,JSON.stringify(value));}catch{}}
+  function showPublished(payload,local=false){
+    render(payload);
+    const badge=$('szFeaturedBadge'),note=$('szFeaturedNote'),today=clock().day;
+    if(badge)badge.textContent=(payload.asOfDate===today?'已封存':'最近封存 '+payload.asOfDate)+(local?' · 本機':'');
+    if(note)note.textContent=`選股日 ${payload.asOfDate}；${payload.asOfDate===today?'當日已封存':'顯示最近一次已封存名單，不代表今日已同步'}。${payload.sourceQuality?.status==='NEON_RECONSTRUCTION_PARITY_MISMATCH_CONFIRMED'?'Neon 重建特徵與原研究版不一致；不可視為已驗證原版回測。':''} 研究觀察不等於自動交易。`;
+  }
+  async function load(force=false){
     if(pending)return pending;
-    const badge=$('szFeaturedBadge');if(badge)badge.textContent='Neon 資料讀取中';
+    const {slot}=clock(),saved=readCache(),badge=$('szFeaturedBadge'),note=$('szFeaturedNote');
+    if(saved?.payload?.available){try{showPublished(saved.payload,true);}catch{cached=null;}}
+    if(!force&&(saved?.slot===slot||lastAttemptSlot===slot)){if(saved?.payload&&!saved.payload.available&&note)note.textContent=saved.payload.reason||'尚無已封存選股。';return saved?.payload||null;}
+    lastAttemptSlot=slot;
+    if(badge&&!saved?.payload?.available)badge.textContent='讀取每日封存快照';
     pending=(async()=>{
       try{
         const response=await fetch('/api/capital-flow?view=featured',{cache:'no-store'});
         const payload=await response.json();
-        if(!response.ok||!payload.ok)throw Error(payload.error||'Neon 未傳回有效推薦資料');
-        render(payload);
-        if(badge)badge.textContent=payload.scene==='OFF'?'防禦期':'Neon 日線候選';
-        if(payload.sourceQuality?.status==='NEON_RECONSTRUCTION_PARITY_MISMATCH_CONFIRMED'){
-          const note=$('szFeaturedNote');if(note)note.textContent='來源：Neon · W3-D.1.2。已確認Neon產業特徵與歷史研究特徵存在差異，推薦名單僅為Neon資料重建的研究預覽，不能視為歷史原版公式的已驗證推薦；禁止自動買進。';
-        }
-        return payload;
+        if(!response.ok||!payload.ok)throw Error(payload.error||'無法讀取封存快照');
+        if(!payload.available){if(!saved?.payload?.available){reset();if(note)note.textContent=payload.reason||'尚無已封存選股。';}writeCache({slot,payload:saved?.payload?.available?saved.payload:payload});return null;}
+        showPublished(payload);writeCache({slot,payload});return payload;
       }catch(e){
-        reset();
-        if(badge)badge.textContent='資料尚未驗證';
-        const note=$('szFeaturedNote');if(note)note.textContent='Neon/W3 資料暫不可用：'+String(e.message||e)+'；不使用舊資料偽裝當日推薦。';
-        for(const id of ['szFeaturedCoreList','szFeaturedExtendedList']){
-          const host=$(id);if(host)host.replaceChildren(addText('p','sz-featured-empty','資料未同步，暫不提供推薦。'));
-        }
+        if(saved?.payload?.available){if(note)note.textContent+=`｜更新失敗：${String(e.message||e)}。保留原快照。`;}
+        else{reset();if(note)note.textContent='封存快照暫不可用：'+String(e.message||e);}
         return null;
       }finally{pending=null;}
-    })();
-    return pending;
+    })();return pending;
   }
 
   let historyData=null,historyPending=null;
@@ -90,7 +119,7 @@
     body.replaceChildren();
     if(!rows.length){const tr=document.createElement('tr'),td=addText('td','','部署後尚無成功封存的日選股；不以歷史重算填補。');td.colSpan=4;tr.append(td);body.append(tr);return;}
     for(const r of rows){
-      const tr=document.createElement('tr'),items=r.performance?.items||[],completed=items.filter(x=>x.horizons?.[h]?.status==='complete'),winners=completed.filter(x=>x.horizons[h].doubleSuccess);
+      const tr=document.createElement('tr'),items=[...(r.core||[]).map(x=>({...x,tier:'core'})),...(r.extended||[]).map(x=>({...x,tier:'extended'}))].map(x=>({...x,...(r.performance?.items||[]).find(p=>p.market===x.market&&p.stock_code===x.stock_code)})),completed=items.filter(x=>x.horizons?.[h]?.status==='complete'),winners=completed.filter(x=>x.horizons[h].doubleSuccess);
       const off=r.scene==='OFF',label={OFF:'防禦',WARNING:'預警',ON_BROAD:'偏多・廣度強',ON_NARROW:'偏多・廣度弱'}[r.scene]||'未知';
       const col1=addText('td','',r.trade_date),small=addText('small','',label);col1.append(small);tr.append(col1);
       const col2=addText('td','',`${r.core?.length||0}／${r.extended?.length||0}`);
@@ -128,6 +157,16 @@
     })();
     return historyPending;
   }
+  $('szFeaturedRefresh')?.addEventListener('click',()=>load(true));
+  $('szFeaturedExport')?.addEventListener('click',async()=>{
+    const button=$('szFeaturedExport');button.disabled=true;
+    try{
+      const res=await fetch('/api/capital-flow?view=featured-history&format=csv',{cache:'no-store'});
+      if(!res.ok||!String(res.headers.get('content-type')||'').includes('text/csv'))throw Error('CSV 匯出失敗');
+      const url=URL.createObjectURL(await res.blob()),a=document.createElement('a');a.href=url;a.download='StockZone-featured-research.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(e){const note=$('szFeaturedHistoryNote');if(note)note.textContent='CSV 匯出失敗：'+String(e.message||e);}
+    finally{button.disabled=false;}
+  });
   $('szFeaturedHistoryHorizon')?.addEventListener('change',renderHistory);
   $('szFeaturedHistoryScene')?.addEventListener('change',renderHistory);
   window.StockZoneFeatured={render,reset,load,loadHistory};

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f5f7fb">
-  <meta name="stockzone-version" content="2.7.1.3">
+  <meta name="stockzone-version" content="2.7.1.4">
   <title>股域 StockZone</title>
   
 <style id="stockzone-inline-style">
@@ -2797,6 +2797,12 @@ body.mode-analysis #technical .tech-metric:first-child{border-top:0!important}
 .sz-featured-panel .sz-featured-name{display:grid;gap:3px;min-width:0}
 .sz-featured-panel .sz-featured-name b{color:#263e56;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sz-featured-panel .sz-featured-name small{color:#8a9bac;font-size:10px}
+.sz-featured-panel .sz-featured-detail{min-width:0}
+.sz-featured-panel .sz-featured-detail summary{cursor:pointer;list-style:none}
+.sz-featured-panel .sz-featured-detail summary::-webkit-details-marker{display:none}
+.sz-featured-panel .sz-featured-reasons{padding:10px 12px;border:1px solid #e3eaf3;border-top:0;border-radius:0 0 12px 12px;font-size:12px;color:#354b64;line-height:1.65;overflow-wrap:anywhere}
+.sz-featured-panel .sz-featured-reasons p{margin:5px 0}
+#szFeaturedRefresh,#szFeaturedExport{background:#fff;border:1px solid #d5e1ef;border-radius:8px;color:#34506b;padding:6px 10px;font-size:12px;cursor:pointer}
 .sz-featured-panel .sz-featured-score{color:#5085b7;font-size:12px;font-weight:800}
 .sz-featured-panel .sz-featured-empty{padding:15px;background:#f8fafd;border:1px dashed #e4eaf2;border-radius:11px;color:#8293a8;font-size:11px;line-height:1.7;margin:0}
 .sz-featured-panel .sz-featured-disclaimer{color:#8c9bb0;font-size:10px;line-height:1.7;margin:14px 1px 0}
@@ -3059,7 +3065,7 @@ body.mode-analysis .sz-entry-verdict{margin:12px 0 15px}
         <button data-manage-jump="watchlist">觀察清單</button>
       </div>
     </nav>
-    <button class="sidebar-foot settings-open" type="button">⚙ 設定 <span>v2.7.1.3</span></button>
+    <button class="sidebar-foot settings-open" type="button">⚙ 設定 <span>v2.7.1.4</span></button>
   </aside>
 
   <div class="main-shell">
@@ -3536,7 +3542,7 @@ body.mode-analysis .sz-entry-verdict{margin:12px 0 15px}
     </article>
     <article class="card detail-panel sz-featured-panel" data-view-panel="featured">
       <div class="card-title theme-white-card-title"><span class="theme-title-group"><i class="theme-title-icon theme-icon-featured" aria-hidden="true"></i><span>近期精選</span></span><span class="badge" id="szFeaturedBadge">尚未同步</span></div>
-      <div class="sz-featured-meta"><span id="szFeaturedDate">選股日期：--</span><span id="szFeaturedState">市場狀態：--</span><span id="szFeaturedVersion">研究模型：尚未接入</span></div>
+      <div class="sz-featured-meta"><span id="szFeaturedDate">選股日期：--</span><span id="szFeaturedState">市場狀態：--</span><span id="szFeaturedVersion">研究模型：尚未接入</span><button type="button" id="szFeaturedRefresh">更新快照</button></div>
       <div class="sz-featured-layout">
         <section class="sz-featured-bucket" aria-label="推薦股票">
           <div class="sz-featured-bucket-title"><div><h3>推薦 <small>核心觀察</small></h3><p>第一至第五順位；不強制補滿。</p></div><strong id="szFeaturedCoreCount">-- / 5</strong></div>
@@ -3552,7 +3558,8 @@ body.mode-analysis .sz-entry-verdict{margin:12px 0 15px}
     <article class="card detail-panel simple-detail" data-view-panel="simulation" id="szSimulationLedgerPage">
       <div class="card-title theme-white-card-title"><span class="theme-title-group"><i class="theme-title-icon theme-icon-simulation" aria-hidden="true"></i><span>模擬交易</span></span></div>
       <section class="sz-featured-history" aria-label="模擬交易歷史追蹤">
-        <div class="sz-featured-history-head"><div><h3>歷史追蹤</h3><small>每日自動封存選股名單，觀察實際報酬與雙重成功</small></div><label>市場狀態 <select id="szFeaturedHistoryScene"><option value="ALL">全部</option><option value="ON_BROAD">偏多・廣度強</option><option value="ON_NARROW">偏多・廣度弱</option><option value="WARNING">預警</option><option value="OFF">防禦</option></select></label><label>持有交易日 <select id="szFeaturedHistoryHorizon"><option value="3">3 日</option><option value="5">5 日</option><option value="10" selected>10 日</option><option value="15">15 日</option><option value="20">20 日</option></select></label></div>
+        <div class="sz-featured-history-head"><div><h3>歷史追蹤</h3><small>每日自動封存選股名單，觀察實際報酬與雙重成功</small></div><label>市場狀態 <select id="szFeaturedHistoryScene"><option value="ALL">全部</option><option value="ON_BROAD">偏多・廣度強</option><option value="ON_NARROW">偏多・廣度弱</option><option value="WARNING">預警</option><option value="OFF">防禦</option></select></label><label>持有交易日 <select id="szFeaturedHistoryHorizon"><option value="1">1 日</option><option value="2">2 日</option><option value="3">3 日</option><option value="5">5 日</option><option value="10" selected>10 日</option><option value="15">15 日</option><option value="20">20 日</option></select></label></div>
+        <button type="button" id="szFeaturedExport">匯出完整研究 CSV</button>
         <div class="sz-featured-history-summary" id="szFeaturedHistorySummary">讀取歷史追蹤…</div>
         <div class="sz-featured-history-table-wrap"><table class="sz-featured-history-table"><thead><tr><th>日期／狀態</th><th>推薦／延伸</th><th>已成熟</th><th>雙重成功</th></tr></thead><tbody id="szFeaturedHistoryRows"><tr><td colspan="4">部署後開始封存，尚無歷史資料</td></tr></tbody></table></div>
         <p class="sz-featured-history-note" id="szFeaturedHistoryNote">T+1 收盤為統一研究基準，H 個交易日後收盤比較；OFF 後下一交易日收盤結束追蹤。未成熟或缺行情不計入成功率，並非自動交易。</p>
@@ -4011,15 +4018,15 @@ body.mode-analysis .sz-entry-verdict{margin:12px 0 15px}
 @media(max-width:570px){#overviewResonanceCard .sz-reslab{padding:11px}#overviewResonanceCard .sz-reslab-controls{gap:6px}#overviewResonanceCard .sz-reslab-dual b{font-size:11px}#overviewResonanceCard .sz-reslab-actions button{flex:1}}
 </style>
 
-  <script src="./capital-flow.js?v=2.7.1.3"></script>
+  <script src="./capital-flow.js?v=2.7.1.4"></script>
   <script src="./lib/position-play-v4.js?v=2.6.8.35"></script>
-  <script src="./lib/trade-orchestrator-v4.js?v=2.7.1.3"></script>
-  <script src="./lib/resonance-lab-v1.js?v=2.7.1.3"></script>
+  <script src="./lib/trade-orchestrator-v4.js?v=2.7.1.4"></script>
+  <script src="./lib/resonance-lab-v1.js?v=2.7.1.4"></script>
   <script src="./lib/stockzone-sr82-browser.js?v=2.6.9.9"></script>
   <script src="./lib/holding-trade-plans.js?v=2.6.9.19"></script>
 <script src="./lib/trade-backup.js?v=2.6.9.19"></script>
   <script src="./lib/holding-trade-review.js?v=2.6.9.19"></script>
-  <script src="./app.js?v=2.7.1.3"></script>
+  <script src="./app.js?v=2.7.1.4"></script>
 
 <style id="v2522-technical">
 #technical.technical-card{padding:16px!important;background:#081827!important;border:1px solid #18344b!important;border-radius:16px!important}
@@ -4505,7 +4512,7 @@ body.mode-screening .fundflow-master-card .fundflow-master-hero{min-height:175px
   #disposal .disposal-price-line small,#disposal .disposal-rule-note{font-size:10.5px!important;}
 }
 </style>
-<script defer src="./featured-picks-ui.js?v=2.7.1.3"></script>
+<script defer src="./featured-picks-ui.js?v=2.7.1.4"></script>
 
 <style id="stockzone-v26811-ui">
 /* v2.6.8.15 | Monetary TOP10 only; legacy industry capital intensity/X20 are unchanged. */
