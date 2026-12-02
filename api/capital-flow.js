@@ -8,8 +8,8 @@ module.exports=async (req,res)=>{
     // Reuse this existing API function for the daily refresh. We cannot add a
     // thirteenth api/*.js function on Vercel Hobby.
     const schedule=String(req.headers?.['x-vercel-cron-schedule']||'');
-    if(schedule&&String(req.query?.view||'')==='featured'&&String(req.query?.action||'')==='archive'){
-      if(schedule!=='50 15 * * 1-5'||!isCronAuthorized(req)||
+    if(String(req.query?.view||'')==='featured'&&String(req.query?.action||'')==='archive'){
+      if((schedule&&!['50 14 * * 1-5','50 15 * * 1-5','20 16 * * 1-5'].includes(schedule))||!process.env.CRON_SECRET||!isCronAuthorized(req)||
          !String(req.headers?.['user-agent']||'').includes('vercel-cron/1.0'))
         return res.status(401).json({ok:false,error:'Cron only'});
       const result=await require('../lib/featured-research-history').runDailyArchive({sql:require('../lib/db').getSql()});
@@ -26,8 +26,16 @@ module.exports=async (req,res)=>{
     }
     const view=String(req.query?.view||'summary');
     if(!['summary','detail','featured','featured-history','search'].includes(view))return res.status(400).json({ok:false,error:'未知查詢'});
+    if(view==='featured-history'&&String(req.query?.format||'')==='csv'){
+      const rows=await require('../lib/featured-research-history').getExportRows();
+      const csv=require('../lib/featured-research-csv').makeCsv(rows);
+      res.setHeader('Cache-Control','private, no-store');
+      res.setHeader('Content-Type','text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition','attachment; filename=StockZone-featured-research.csv');
+      return res.status(200).send(csv);
+    }
     const data=view==='featured-history'?await require('../lib/featured-research-history').getHistory():
-      view==='featured'?await require('../lib/featured-neon-daily').getFeaturedDaily():
+      view==='featured'?await require('../lib/featured-research-history').getPublishedDaily():
       view==='search'?await searchStockSectors(String(req.query?.q||'')):
       view==='detail'?await getDetail(String(req.query?.tagId||'')):await getSummary();
     res.setHeader('Cache-Control',['featured','featured-history'].includes(view)?'no-store':'public, s-maxage=120, stale-while-revalidate=600');
