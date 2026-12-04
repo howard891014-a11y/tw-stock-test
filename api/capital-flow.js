@@ -25,7 +25,7 @@ module.exports=async (req,res)=>{
       return res.status(result.ok?200:503).json(result);
     }
     const view=String(req.query?.view||'summary');
-    if(!['summary','detail','featured','featured-history','search'].includes(view))return res.status(400).json({ok:false,error:'未知查詢'});
+    if(!['summary','detail','featured','featured-history','search','watch-observation'].includes(view))return res.status(400).json({ok:false,error:'未知查詢'});
     if(view==='featured-history'&&String(req.query?.format||'')==='csv'){
       const rows=await require('../lib/featured-research-history').getExportRows();
       const csv=require('../lib/featured-research-csv').makeCsv(rows);
@@ -34,11 +34,12 @@ module.exports=async (req,res)=>{
       res.setHeader('Content-Disposition','attachment; filename=StockZone-featured-research.csv');
       return res.status(200).send(csv);
     }
-    const data=view==='featured-history'?await require('../lib/featured-research-history').getHistory():
+    const data=view==='watch-observation'?await require('../lib/watch-observation').getWatchObservation(req.query?.codes):
+      view==='featured-history'?await require('../lib/featured-research-history').getHistory():
       view==='featured'?await require('../lib/featured-research-history').getPublishedDaily():
       view==='search'?await searchStockSectors(String(req.query?.q||'')):
       view==='detail'?await getDetail(String(req.query?.tagId||'')):await getSummary();
-    res.setHeader('Cache-Control',['featured','featured-history'].includes(view)?'no-store':'public, s-maxage=120, stale-while-revalidate=600');
+    res.setHeader('Cache-Control',['featured','featured-history','watch-observation'].includes(view)?'no-store':'public, s-maxage=120, stale-while-revalidate=600');
     return res.status(200).json(data);
   }catch(e){res.setHeader('Cache-Control','no-store');return res.status(e.statusCode||500).json({ok:false,error:String(e.message||e)});}
 };

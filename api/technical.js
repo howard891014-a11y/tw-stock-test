@@ -199,7 +199,8 @@ async function handleTechnical(req,res){
   const symbol=yahooSymbol(q,market),r=await chart(symbol),ts=r.timestamp||[],z=r.indicators?.quote?.[0]||{};
   const yahooRows=validTradingBars(ts.map((t,i)=>({date:yahooTradeDate(t,r.meta||{}),open:num(z.open?.[i]),high:num(z.high?.[i]),low:num(z.low?.[i]),close:num(z.close?.[i]),volume:num(z.volume?.[i])})));
   const official=await withLatestOfficialClose(yahooRows,codeOf(q),market);
-  const rows=official.rows;
+  const watchAsOf=String(req.query?.watchAsOf||'');
+  const rows=/^\d{4}-\d{2}-\d{2}$/.test(watchAsOf)?official.rows.filter(x=>x.date<=watchAsOf):official.rows;
   // Keep all calculation inputs anchored to the last *actually traded* daily bar;
   // do not allow holiday/placeholder Yahoo bars to shift MA, MACD, Bollinger or volume. 
   if(rows.length<60)throw new Error('Yahoo 歷史資料不足 60 個交易日');
