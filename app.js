@@ -131,7 +131,7 @@ function stockHeaderMeta(stock){
   const code=String(stock?.code||String(stock?.symbol||"").split(".")[0]||"—"),market=String(stock?.market||stock?.marketLabel||"台股").trim();
   return [code,market].filter(Boolean).join(" | ");
 }
-const STOCK_META_CACHE_KEY="stockzone_stock_meta_cache_v26830"; // v2.6.8.30: discard provisional full-company name cache
+const STOCK_META_CACHE_KEY="stockzone_stock_meta_cache_v2715";
 function readStockMetaCache(){try{return JSON.parse(localStorage.getItem(STOCK_META_CACHE_KEY)||"{}")||{}}catch{return{}}}
 function cachedStockMeta(query){
   const q=String(query||"").trim(),all=readStockMetaCache(),hit=all[q];
@@ -145,7 +145,7 @@ function rememberStockMeta(stock,{verified=false}={}){
   const all=readStockMetaCache(),previous=all[code],keepOfficial=!!previous?.verifiedShortName&&!verified;
   // Yahoo/MIS/full-company quote names must never overwrite a canonical name already verified by stockmeta.
   const name=keepOfficial?previous.name:incomingName,verifiedShortName=verified||!!(keepOfficial&&previous?.name);
-  const row={code,name,market:market||previous?.market||"",symbol:stock?.symbol||previous?.symbol||`${code}${market==="上櫃"?".TWO":".TW"}`,verifiedShortName,savedAt:Date.now()};
+  const row={code,name,market:market||previous?.market||"",symbol:stock?.symbol||previous?.symbol||`${code}${market==="上櫃"?".TWO":".TW"}`,verifiedShortName,savedAt:keepOfficial?previous.savedAt:Date.now()};
   all[code]=row;if(name)all[name]=row;localStorage.setItem(STOCK_META_CACHE_KEY,JSON.stringify(all));
 }
 async function stockMeta(query){
@@ -161,6 +161,28 @@ async function stockMeta(query){
   const local=localStockMeta(query);
   if(local)return local;
   throw lastError||new Error("TWSE／TPEx 股票基本資料暫時無法取得");
+}
+function verifiedStockMeta(code){
+  const key=String(code||"").replace(/\.(?:TW|TWO)$/i,"").trim(),local=localStockMeta(key),cached=cachedStockMeta(key);
+  if(local)return {...local,verifiedShortName:true};
+  return cached?.verifiedShortName&&/[\u3400-\u9fff]/.test(cached.name||"")?cached:null;
+}
+const stockNameRequests=new Map();
+async function resolveVerifiedStockMeta(code){
+  const key=String(code||"").replace(/\.(?:TW|TWO)$/i,"").trim();
+  if(!/^\d{4,6}$/.test(key))return null;
+  const known=verifiedStockMeta(key);
+  if(known){syncListStockName(key,known.name);return known}
+  if(stockNameRequests.has(key))return stockNameRequests.get(key);
+  const request=(async()=>{
+    const meta=await stockMeta(key),name=shortStockName(meta?.name||meta?.shortName);
+    if(String(meta?.code||"")!==key||!/[\u3400-\u9fff]/.test(name))throw Error("股票簡稱尚未確認");
+    const verified={...meta,name,shortName:name,verifiedShortName:true};
+    rememberStockMeta(verified,{verified:true});syncListStockName(key,name);
+    return verified;
+  })();
+  stockNameRequests.set(key,request);
+  try{return await request}finally{stockNameRequests.delete(key)}
 }
 function preferredStockName(...values){
   const names=[...new Set(values.map(shortStockName).filter(Boolean))];
@@ -3988,6 +4010,7 @@ function renderStock(x){
   setText("stockCodeLabel",stockHeaderMeta(x));
   setText("marketLabel","");
   renderQuoteFields(x);updateListButtons();beginNews();rememberStockMeta(x);
+  const known=verifiedStockMeta(x.code||x.symbol);if(known)syncListStockName(known.code,known.name);
 }
 let activeSearchSeq=0;
 async function search(){
@@ -4008,8 +4031,8 @@ async function search(){
     }
     // The quote feed supplies PRICES, not a trusted listed short name. Prefer a cached verified identity by code.
     const resolvedCode=String(data?.code||String(data?.symbol||"").split(".")[0]||"").trim();
-    const officialMeta=localStockMeta(resolvedCode)||cachedStockMeta(resolvedCode);
-    if(officialMeta&&(localStockMeta(resolvedCode)||officialMeta.verifiedShortName))meta={...officialMeta,verifiedShortName:true};
+    const officialMeta=verifiedStockMeta(resolvedCode);
+    if(officialMeta)meta=officialMeta;
     data=mergeStockMeta(data,meta);renderStock(data);setView(readSessionJson(UI_SESSION_KEY,{view:"overview"})?.view||"overview");
     const stockCode=String(data.code||String(data.symbol||'').split('.')[0]||'');
     const calcSequence=++szResonanceLoading.sequence;szResonanceLoading={sequence:calcSequence,active:true,code:stockCode};szShowResonanceLoading();
@@ -4029,13 +4052,12 @@ async function search(){
     // v2.6.8.30: Verify each stock's TRADING abbreviation once (30-day cache), rather than trusting a
     // Yahoo/MIS company name. This never adds a request to 30-second live quote polling.
     if(!meta?.verifiedShortName){
-      void stockMeta(code||q).then(m=>{
+      void resolveVerifiedStockMeta(code||q).then(m=>{
         if(!m||seq!==activeSearchSeq)return;
         const curCode=String(currentStock?.code||String(currentStock?.symbol||"").split(".")[0]||"");
         if(!/^\d{4,6}$/.test(curCode)||String(m.code||"")!==curCode)return;
         const verified={...m,verifiedShortName:true};
         currentStock=mergeStockMeta(currentStock,verified);
-        rememberStockMeta(currentStock,{verified:true});
         setText("stockName",shortStockName(currentStock.name||currentStock.shortName)||"—");
         setText("stockCodeLabel",stockHeaderMeta(currentStock));
       }).catch(e=>console.warn("股票簡稱背景查證失敗",e));
@@ -4553,8 +4575,12 @@ function readList(type){
 }
 function writeList(type,rows){localStorage.setItem(LIST_KEYS[type],JSON.stringify(rows))}
 function stockKey(x){return String(x?.code||x?.symbol||"")}
+function listStockName(x){
+  const code=stockKey(x),known=verifiedStockMeta(code),saved=shortStockName(x?.name||x?.shortName);
+  return known?.name||(/[\u3400-\u9fff]/.test(saved)?saved:code)||"—";
+}
 function snapshotStock(x){
-  return {code:x.code||x.symbol||"",name:shortStockName(x.name||x.shortName),last:Number(x.last??x.price??x.regularMarketPrice),market:x.market||"台股",savedAt:new Date().toISOString()}
+  return {code:x.code||x.symbol||"",name:listStockName(x),last:Number(x.last??x.price??x.regularMarketPrice),market:x.market||"台股",savedAt:new Date().toISOString()}
 }
 function inList(type,stock){
   const key=stockKey(stock);return !!key&&readList(type).some(x=>stockKey(x)===key)
@@ -4600,7 +4626,7 @@ function addToList(type){
   const rows=readList(type),item=snapshotStock(currentStock),key=stockKey(item);
   if(rows.some(x=>stockKey(x)===key))return removeFromList(type,key);
   rows.unshift(item);writeList(type,rows);
-  renderLists();updateListButtons();
+  renderLists();updateListButtons();void resolveVerifiedStockMeta(key).catch(e=>console.warn("清單股票簡稱查證失敗",key,e));
   setStatus(`${item.name||item.code} 已加入${type==='holdings'?'持股':'觀察'}清單`);
 }
 function removeFromList(type,code){
@@ -4868,12 +4894,12 @@ function renderOneList(type,hostId){
   const host=$(hostId),rows=readList(type);
   if(!host)return;
   host.innerHTML=rows.length?rows.map(x=>{
-    const holding=type==='holdings',name=holdingPlanEscape(x.name||'—'),code=holdingPlanEscape(x.code||''),market=holdingPlanEscape(x.market||'台股');
+    const holding=type==='holdings',name=holdingPlanEscape(listStockName(x)),code=holdingPlanEscape(x.code||''),market=holdingPlanEscape(x.market||'台股');
     const position=holding?holdingResearchPosition(x):null;
     const avg=position?holdingPlanEscape(String(position.avgCost)):'';
     const shares=position?holdingPlanEscape(String(position.shares)):'';
     return `<div class="manage-stock ${holding?'holding-row':''}">
-      <div class="manage-stock-main" data-search-stock="${code}"><strong>${name} <small>${code}</small></strong></div>
+      <div class="manage-stock-main" data-search-stock="${code}"><strong><span data-list-stock-name="${code}">${name}</span> <small>${code}</small></strong></div>
       <small class="list-market">${market}</small>
       <strong class="list-price">${targetFmt(x.last)}</strong>
       <button class="remove-list" type="button" data-remove-type="${type}" data-remove-code="${code}" aria-label="刪除">×</button>
@@ -4916,8 +4942,9 @@ $("addWatchBtn")?.addEventListener("click",()=>addToList("watchlist"));
 document.querySelectorAll("[data-manage-tab]").forEach(btn=>btn.addEventListener("click",()=>{
   document.querySelectorAll("[data-manage-tab]").forEach(b=>b.classList.toggle("active",b===btn));
   document.querySelectorAll("[data-manage-panel]").forEach(p=>p.classList.toggle("active",p.dataset.managePanel===btn.dataset.manageTab));
+  void refreshListNames();
 }));
-function setManagementTab(type){document.querySelectorAll("[data-manage-tab]").forEach(b=>b.classList.toggle("active",b.dataset.manageTab===type));document.querySelectorAll("[data-manage-panel]").forEach(p=>p.classList.toggle("active",p.dataset.managePanel===type));document.querySelectorAll("[data-manage-page]").forEach(b=>b.classList.toggle("active",b.dataset.managePage===type))}
+function setManagementTab(type){void refreshListNames();document.querySelectorAll("[data-manage-tab]").forEach(b=>b.classList.toggle("active",b.dataset.manageTab===type));document.querySelectorAll("[data-manage-panel]").forEach(p=>p.classList.toggle("active",p.dataset.managePanel===type));document.querySelectorAll("[data-manage-page]").forEach(b=>b.classList.toggle("active",b.dataset.managePage===type))}
 document.querySelectorAll("[data-manage-page]").forEach(btn=>btn.addEventListener("click",()=>setManagementTab(btn.dataset.managePage)));
 document.querySelectorAll("[data-manage-jump]").forEach(btn=>btn.addEventListener("click",()=>{setManagementTab(btn.dataset.manageJump);setView("management")}));
 document.querySelectorAll("[data-search-jump]").forEach(btn=>btn.addEventListener("click",()=>{
@@ -4942,6 +4969,28 @@ function autoListStocks(){
  const byCode=new Map();
  for(const type of ["holdings","watchlist"])for(const x of readList(type))if(x.code)byCode.set(String(x.code),x);
  return [...byCode.entries()];
+}
+function syncListStockName(code,name){
+  if(!name)return;
+  for(const type of ["holdings","watchlist"]){
+    const rows=readList(type);let changed=false;
+    for(const row of rows)if(stockKey(row).replace(/\.(?:TW|TWO)$/i,"")===String(code)&&row.name!==name){row.name=name;changed=true}
+    if(changed)writeList(type,rows);
+  }
+  for(const el of document.querySelectorAll("[data-list-stock-name]"))if(String(el.dataset.listStockName).replace(/\.(?:TW|TWO)$/i,"")===String(code))el.textContent=name;
+}
+let listNamesRefreshing=false;
+const listNameRetryAt=new Map();
+async function refreshListNames(){
+  if(listNamesRefreshing)return;
+  listNamesRefreshing=true;
+  try{
+    const codes=[...new Set(autoListStocks().map(([code])=>String(code).replace(/\.(?:TW|TWO)$/i,"")))];
+    await autoPool(codes,3,async code=>{
+      if(!/^\d{4,6}$/.test(code)||(listNameRetryAt.get(code)||0)>Date.now())return;
+      try{await resolveVerifiedStockMeta(code);listNameRetryAt.delete(code)}catch(e){listNameRetryAt.set(code,Date.now()+5*60*1000);console.warn("清單股票簡稱查證失敗",code,e)}
+    });
+  }finally{listNamesRefreshing=false}
 }
 function patchAutoListStock(code,patch){
  for(const type of ["holdings","watchlist"]){
@@ -4980,7 +5029,6 @@ async function autoRefreshQuotes(force=false){
     const last=Number(d.last??d.price??d.regularMarketPrice),patch={quoteUpdatedAt:new Date().toISOString()};
     if(phase.phase==="post"&&dayKey(d.tradeDate)===phase.date)patch.quoteCloseCycle=phase.date;
     if(Number.isFinite(last))patch.last=last;
-    const name=shortStockName(d.name||d.shortName||base.name);if(name)patch.name=name;
     patchAutoListStock(code,patch);renderLists();
    }catch(e){console.warn("清單股價更新失敗",code,e)}
   });
@@ -5758,6 +5806,7 @@ function setView(view){
   if(view==="screening")view="market-dynamic";
   if(screeningViews.has(view)){loadMarketIndexQuick(false);loadMarketDynamic(false);}
   if(view==="fundflow"){window.StockZoneCapital?.load(false);}
+  if(management){renderLists();void refreshListNames()}
   if(view==="simulation")window.StockZoneFeatured?.loadHistory();
   if(view==="featured"){window.StockZoneFeatured?.load();}
   document.body.classList.toggle("view-overview",view==="overview");
