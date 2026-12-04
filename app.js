@@ -4899,10 +4899,12 @@ function watchTrialMode(stage){
   if(stage.stage===2)return '轉強觀察';
   return '突破觀察';
 }
-function watchTrialDecision(row){
+function watchTrialDecision(row,today=taipeiMarketClock().date){
   const daily=row.watchDaily||{},stage=daily.stage,mode=watchTrialMode(stage),plan=row.watchPlan||{},n=watchTrialNumber;
   const price=n(daily.close),main=n(plan.main),defense=n(plan.defense),pullback=n(plan.pullback),anchor=mode==='回檔觀察'?pullback:n(plan.price),tactical=n(plan.tactical);
-  const age=Date.parse(daily.date)-Date.parse(plan.date),planReady=Number.isFinite(age)&&age>=0&&age<=7*86400000&&price>0&&anchor>0&&main>anchor&&defense>0&&defense<anchor&&tactical>0;
+  const age=Date.parse(today)-Date.parse(plan.date),planFresh=Number.isFinite(age)&&age>=0&&age<=7*86400000;
+  const planReady=planFresh&&anchor>0&&main>anchor&&defense>0&&defense<anchor&&tactical>0;
+  const comparable=planReady&&price>0&&!!daily.date&&daily.date>=plan.date&&daily.date<=today;
   const low=planReady?Math.max(defense,anchor*.98):null,high=planReady?Math.min(main,anchor*1.02):null;
   const market=daily.regime==='RiskOn'?true:daily.regime==='RiskOff'?false:null;
   const stock=n(daily.flow5),delta=n(daily.delta),sector=n(daily.sector_flow5),sectorDelta=n(daily.sector_delta);
@@ -4916,11 +4918,11 @@ function watchTrialDecision(row){
     else if(mode==='過熱觀察'){label='乖離降溫且趨勢未破壞';trend=stage.stage===4&&stage.substate==='動能降溫'&&stage.above20===true&&stage.extremeHeat===false;}
     else {label='突破壓力區';trend=stage.breakout===true;}
   }
-  const checks=[condition('大盤 ON',market),condition('個股資金為正且改善',flow(stock,delta)),condition('產業資金為正且改善',flow(sector,sectorDelta)),condition(label,trend),condition('研究價位有效且位於試單區',planReady?price>=low&&price<=high:null)];
-  const invalid=stage?.highBreak===true||stage?.substate==='轉弱確認'||(planReady&&price<=defense);
+  const checks=[condition('大盤 ON',market),condition('個股資金為正且改善',flow(stock,delta)),condition('產業資金為正且改善',flow(sector,sectorDelta)),condition(label,trend),condition('研究價位有效且位於試單區',comparable?price>=low&&price<=high:null)];
+  const invalid=stage?.highBreak===true||stage?.substate==='轉弱確認'||(comparable&&price<=defense);
   const passed=checks.filter(x=>x.ok===true).length;
-  const status=market===false?'禁止試單':invalid?'試單失效':row.watchRefreshFailed||!daily.date||market===null?'等待資料':checks.every(x=>x.ok===true)?'符合試單':passed>=3?'接近試單':'等待試單';
-  return {mode,status,checks,passed,low,high,main:planReady?main:null,defense:planReady?defense:null,portion:planReady?Math.min(20,tactical):null,planReady};
+  const status=market===false?'禁止試單':invalid?'試單失效':row.watchRefreshFailed||!daily.date||market===null||!stage?'等待資料':checks.every(x=>x.ok===true)?'符合試單':passed>=3?'接近試單':'等待試單';
+  return {mode,status,checks,passed,low,high,main:planFresh&&main>0?main:null,defense:planFresh&&defense>0?defense:null,portion:planFresh&&tactical>0?Math.min(20,tactical):null,planReady,planFresh,comparable};
 }
 function watchTrialEscape(v){return holdingPlanEscape(v)}
 function watchTrialCard(row){
@@ -4932,9 +4934,9 @@ function watchTrialCard(row){
   <div class="watch-trial-values">${[['試單區間',x.low===null?'—':fmt(x.low)+'～'+fmt(x.high)],['試單部位',x.portion===null?'—':x.portion+'%（研究）'],['主要共振',fmt(x.main)],['失效參考',fmt(x.defense)]].map(([k,v])=>`<div><small>${k}</small><b>${watchTrialEscape(v)}</b></div>`).join('')}</div>
   <small>資料日 ${watchTrialEscape(d.date||'—')}｜${watchTrialEscape(d.stage?d.stage.name+'・'+d.stage.substate:'等待技術分析')}</small>
   <small>個股資金 ${pct(d.flow5)}｜改善 ${pct(d.delta).replace('%','pp')}<br>${watchTrialEscape(d.tag_name||'產業待確認')} ${pct(d.sector_flow5)}｜改善 ${pct(d.sector_delta).replace('%','pp')}</small>
-  <small>研究價位 ${watchTrialEscape(p.date||'尚未取得')}｜${x.planReady?'採既有共振研究價位':'請點選股票完成個股分析，取得有效共振價位'}</small>
+  <small>研究價位 ${watchTrialEscape(p.date||'尚未取得')}｜${x.planReady?(x.comparable?'採既有共振研究價位':'研究價位已保存，等待同日或後續收盤確認'):(x.planFresh?'部分研究價位不足，請檢查共振分析':'請點選股票完成個股分析，取得有效共振價位')}</small>
   <div class="watch-trial-wait">${watchTrialEscape(x.status==='禁止試單'?'大盤 OFF，禁止試單':x.status==='試單失效'?'趨勢或防守價位受損，需重新研究':x.checks.every(c=>c.ok===true)?'研究條件全部成立，可評估試單。':'等待：'+x.checks.filter(c=>c.ok!==true).map(c=>c.label).join('、'))}</div>
-  <button type="button" data-watch-research="${code}">個股分析／更新研究價位</button><small>研究版：價位上下 2%、最多預計總倉 20%，價位研究效期 7 日；尚未回測，收盤追蹤，不自動下單。</small></div></details>`;
+  ${row.watchRefreshFailed?'<small>收盤資料更新未完成，將重新查詢。</small>':''}<button type="button" data-watch-research="${code}">個股分析／更新研究價位</button><small>研究版：價位上下 2%、最多預計總倉 20%，價位研究效期 7 日；尚未回測，收盤追蹤，不自動下單。</small></div></details>`;
 }
 function renderWatchTrialStats(rows){
   const host=$('watchTrialStats');if(!host)return;
@@ -4942,40 +4944,67 @@ function renderWatchTrialStats(rows){
   host.innerHTML=[['符合試單',statuses.filter(x=>x==='符合試單').length,'ready'],['接近試單',statuses.filter(x=>x==='接近試單').length,'near'],['等待／其他',statuses.filter(x=>!['符合試單','接近試單'].includes(x)).length,'wait']].map(([label,count,tone])=>`<div><b class="watch-trial-status ${tone}">${count}</b><small>${label}</small></div>`).join('');
 }
 function saveWatchResearch(code,v,play){
-  const rows=readList('watchlist'),i=rows.findIndex(x=>stockKey(x)===code);if(i<0||!v||!(v.price>0)||!v.main||!v.defense)return;
+  const rows=readList('watchlist'),i=rows.findIndex(x=>watchTrialCode(x)===code);if(i<0||!v||!(v.price>0)||(!v.main&&!v.defense))return;
   const technicalDate=technicalPayloadDate(latestTechnicalForPlay),phase=taiwanMarketPhase();if(!technicalDate||currentStockCode()!==code)return;
   const date=phase.phase==='live'&&phase.date>technicalDate?phase.date:technicalDate;
-  const next={date,price:v.price,main:v.main,pullback:v.pullback,defense:v.defense,tactical:play?.operationProfile?.tacticalPct??null};
+  const next={date,technicalDate,price:v.price,main:v.main,pullback:v.pullback,defense:v.defense,tactical:play?.operationProfile?.tacticalPct??null};
   const old=rows[i].watchPlan;if(old&&JSON.stringify(old)===JSON.stringify(next))return;
   rows[i]={...rows[i],watchPlan:next,watchInitial:rows[i].watchInitial||next};try{writeList('watchlist',rows)}catch(e){console.warn('觀察研究價位保存失敗',e);return;}
   if(document.body.classList.contains('mode-management'))renderOneList('watchlist','watchlistCards');
 }
 let watchTrialPending=false;
-const WATCH_TRIAL_SLOT_KEY='stockzone-watch-observation-v2716';
+const watchTrialRetryAt=new Map();
 function watchTrialSlot(){const p=taiwanMarketPhase();return p.date+'|'+(p.minutes>=23*60?'night':p.minutes>=15*60?'close':'day')}
+function watchTrialCode(row){return stockKey(row).trim().replace(/\.(?:TW|TWO)$/i,'')}
+function watchTrialDailyComplete(d){return !!(d?.date&&['RiskOn','RiskOff'].includes(d.regime)&&watchTrialNumber(d.close)>0&&d.stage&&[d.flow5,d.delta,d.sector_flow5,d.sector_delta].every(x=>watchTrialNumber(x)!==null))}
+function watchTrialPersist(code,d,slot,failed){
+  const rows=readList('watchlist'),row=rows.find(x=>watchTrialCode(x)===code);if(!row)return;
+  if(d?.date&&(!row.watchDaily?.date||d.date>=row.watchDaily.date)){
+    row.watchDaily=d;
+    const history=Array.isArray(row.watchHistory)?row.watchHistory:[];
+    row.watchHistory=[...history.filter(x=>x.date!==d.date),d].sort((a,b)=>a.date.localeCompare(b.date)).slice(-90);
+  }
+  if(failed){row.watchRefreshFailed=true;delete row.watchDailySlot;watchTrialRetryAt.set(code,Date.now()+5*60*1000)}
+  else{delete row.watchRefreshFailed;row.watchDailySlot=slot;watchTrialRetryAt.delete(code)}
+  writeList('watchlist',rows);renderOneList('watchlist','watchlistCards');
+}
+async function watchTrialFetch(url,label){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+  try{return await readJson(await fetch(url,{cache:'no-store',signal:controller.signal}),label)}finally{clearTimeout(timer)}
+}
 async function refreshWatchTrials(){
   if(watchTrialPending||!document.body.classList.contains('mode-management')||!document.querySelector('[data-manage-panel="watchlist"].active'))return;
-  const rows=readList('watchlist'),codes=[...new Set(rows.map(stockKey).filter(c=>/^\d{4,6}$/.test(c)))].sort();if(!codes.length)return;
-  const slot=watchTrialSlot(),key=slot+'|'+codes.join(',');
-  try{if(localStorage.getItem(WATCH_TRIAL_SLOT_KEY)===key)return;}catch{}
+  const rows=readList('watchlist'),slot=watchTrialSlot();
+  const codes=[...new Set(rows.filter(r=>r.watchDailySlot!==slot||r.watchRefreshFailed||!watchTrialDailyComplete(r.watchDaily)).map(watchTrialCode).filter(c=>/^\d{4,6}$/.test(c)&&(watchTrialRetryAt.get(c)||0)<=Date.now()))].sort();if(!codes.length)return;
   watchTrialPending=true;
   try{
-    const incoming=[];for(let i=0;i<codes.length;i+=60){const part=codes.slice(i,i+60);const payload=await readJson(await fetch('/api/capital-flow?view=watch-observation&codes='+encodeURIComponent(part.join(',')),{cache:'no-store'}),'觀察清單');incoming.push(...(payload.rows||[]));}
-    if(!incoming.length||incoming.some(x=>!x.date))throw Error('觀察收盤資料尚未完成');
-    const results=new Map();
-    await autoPool(incoming,3,async r=>{
-      if(!r.date)return;
-      const previous=rows.find(x=>stockKey(x)===r.code)?.watchDaily;
-      let stage=previous?.date===r.date&&previous.close===r.close?previous.stage:null;
-      if(!stage&&Number(r.close)>0){try{
-        const t=await readJson(await fetch('/api/technical?'+new URLSearchParams({q:r.code,market:r.market||'',watchAsOf:r.date,v:'2716'}),{cache:'no-store'}),'觀察技術');
-        if(technicalPayloadDate(t)===r.date&&Math.abs(Number(t.latest?.close)-Number(r.close))<.011){const z=calculateFiveStage(t,Number(r.close));if(z)stage={stage:z.stage,name:z.name,substate:z.substate,above20:z.flags.above20,extremeHeat:z.flags.extremeHeat,highBreak:z.diagnostics.highBreak,supportHeld:Number(r.close)>=Number(z.diagnostics.recentSupport)&&Number(z.diagnostics.recentSupport)>0,breakout:Number(r.close)>stagePriorHigh(z.path.rows,20,1)&&stagePriorHigh(z.path.rows,20,1)>0};}
-      }catch(e){console.warn('觀察技術資料暫缺',r.code,e);}}
-      results.set(r.code,{...r,stage});
-    });
-    const latest=readList('watchlist');for(const row of latest){const d=results.get(stockKey(row));if(!d)continue;row.watchDaily=d;delete row.watchRefreshFailed;const history=Array.isArray(row.watchHistory)?row.watchHistory:[];row.watchHistory=[...history.filter(x=>x.date!==d.date),d].sort((a,b)=>a.date.localeCompare(b.date)).slice(-90);}
-    writeList('watchlist',latest);localStorage.setItem(WATCH_TRIAL_SLOT_KEY,key);renderOneList('watchlist','watchlistCards');
-  }catch(e){console.warn('觀察清單更新失敗',e);try{const latest=readList('watchlist');for(const row of latest)row.watchRefreshFailed=true;writeList('watchlist',latest);localStorage.setItem(WATCH_TRIAL_SLOT_KEY,key);renderOneList('watchlist','watchlistCards')}catch{}setStatus('觀察資料更新失敗，保留前次日期',true)}finally{watchTrialPending=false;}
+    for(let i=0;i<codes.length;i+=60){
+      const part=codes.slice(i,i+60);let incoming;
+      try{const payload=await watchTrialFetch('/api/capital-flow?view=watch-observation&codes='+encodeURIComponent(part.join(',')),'觀察清單');incoming=Array.isArray(payload.rows)?payload.rows:[];}
+      catch(e){console.warn('觀察清單更新失敗',e);for(const code of part)watchTrialPersist(code,null,slot,true);continue;}
+      const work=[];
+      for(const code of part){
+        const r=incoming.find(x=>String(x.code)===code);
+        if(!r?.date){watchTrialPersist(code,null,slot,true);continue;}
+        const previous=readList('watchlist').find(x=>watchTrialCode(x)===code)?.watchDaily;
+        const stage=previous?.date===r.date&&Number(previous.close)===Number(r.close)?previous.stage:null;
+        const d={...r,stage};
+        if(watchTrialDailyComplete(d)){watchTrialPersist(code,d,slot,false);continue;}
+        watchTrialPersist(code,d,slot,true);
+        if(!stage&&Number(r.close)>0)work.push(d);
+      }
+      await autoPool(work,3,async d=>{
+        try{
+          const t=await watchTrialFetch('/api/technical?'+new URLSearchParams({q:d.code,market:d.market||'',watchAsOf:d.date,v:'2718'}),'觀察技術');
+          if(technicalPayloadDate(t)!==d.date||Math.abs(Number(t.latest?.close)-Number(d.close))>=.011)throw Error('技術資料與正式收盤不一致');
+          const z=calculateFiveStage(t,Number(d.close));if(!z)throw Error('技術資料不足');
+          const high=stagePriorHigh(z.path.rows,20,1),support=Number(z.diagnostics.recentSupport);
+          d.stage={stage:z.stage,name:z.name,substate:z.substate,above20:z.flags.above20,extremeHeat:z.flags.extremeHeat,highBreak:z.diagnostics.highBreak,supportHeld:support>0&&Number(d.close)>=support,breakout:high>0&&Number(d.close)>high};
+        }catch(e){console.warn('觀察技術資料暫缺',d.code,e);}
+        watchTrialPersist(String(d.code),d,slot,!watchTrialDailyComplete(d));
+      });
+    }
+  }finally{watchTrialPending=false;}
 }
 
 function renderOneList(type,hostId){
@@ -5034,7 +5063,7 @@ $("addWatchBtn")?.addEventListener("click",()=>addToList("watchlist"));
 document.querySelectorAll("[data-manage-tab]").forEach(btn=>btn.addEventListener("click",()=>{
   document.querySelectorAll("[data-manage-tab]").forEach(b=>b.classList.toggle("active",b===btn));
   document.querySelectorAll("[data-manage-panel]").forEach(p=>p.classList.toggle("active",p.dataset.managePanel===btn.dataset.manageTab));
-  void refreshListNames();
+  void refreshListNames();if(btn.dataset.manageTab==='watchlist')void refreshWatchTrials();
 }));
 function setManagementTab(type){void refreshListNames();document.querySelectorAll("[data-manage-tab]").forEach(b=>b.classList.toggle("active",b.dataset.manageTab===type));document.querySelectorAll("[data-manage-panel]").forEach(p=>p.classList.toggle("active",p.dataset.managePanel===type));document.querySelectorAll("[data-manage-page]").forEach(b=>b.classList.toggle("active",b.dataset.managePage===type));if(type==='watchlist')void refreshWatchTrials()}
 document.querySelectorAll("[data-manage-page]").forEach(btn=>btn.addEventListener("click",()=>setManagementTab(btn.dataset.managePage)));
@@ -5146,7 +5175,7 @@ setTimeout(()=>{autoRefreshQuotes(true);autoRefreshTargets(true);refreshCurrentQ
 setInterval(()=>{refreshCurrentQuote();if(currentStock&&isTaiwanIntraday())setText("updateTime",quoteUpdateLabel(currentStock));},CURRENT_QUOTE_MS);
 setInterval(()=>{autoRefreshQuotes(false);refreshCurrentCloseOnce();void refreshWatchTrials()},AUTO_QUOTE_MS);
 setInterval(()=>autoRefreshTargets(false),AUTO_TARGET_MS);
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){refreshCurrentQuote();refreshCurrentCloseOnce();autoRefreshQuotes(false);autoRefreshTargets(false)}});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){refreshCurrentQuote();refreshCurrentCloseOnce();autoRefreshQuotes(false);autoRefreshTargets(false);void refreshWatchTrials()}});
 window.addEventListener("pageshow",()=>{refreshCurrentQuote();refreshCurrentCloseOnce();});
 window.addEventListener("focus",()=>{refreshCurrentQuote();});
 
