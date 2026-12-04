@@ -2,10 +2,19 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
 const s=fs.readFileSync('app.js','utf8');const html=fs.readFileSync('index.html','utf8');const featured=fs.readFileSync('featured-picks-ui.js','utf8');
 const ctx=vm.createContext({Date,Number,Math});vm.runInContext(s.slice(s.indexOf('function watchTrialNumber('),s.indexOf('function watchTrialEscape(')),ctx);
-const evaluate=x=>{ctx.row=x;return vm.runInContext('watchTrialDecision(row)',ctx)};
+const evaluate=x=>{ctx.row=x;return vm.runInContext("watchTrialDecision(row,'2026-12-04')",ctx)};
 const row={watchDaily:{date:'2026-12-03',regime:'RiskOn',close:100,flow5:3,delta:1,sector_flow5:2,sector_delta:1,stage:{stage:2,substate:'突破確認'}},watchPlan:{date:'2026-12-03',price:100,main:130,defense:90,tactical:35}};
 assert.equal(evaluate(row).status,'符合試單');assert.equal(evaluate(row).portion,20);assert.equal(evaluate({...row,watchDaily:{...row.watchDaily,regime:'RiskOff'}}).status,'禁止試單');
 assert.notEqual(evaluate({...row,watchDaily:{...row.watchDaily,regime:null}}).status,'符合試單');assert.notEqual(evaluate({...row,watchPlan:undefined}).status,'符合試單');assert.notEqual(evaluate({...row,watchDaily:{...row.watchDaily,flow5:null}}).status,'符合試單');assert.notEqual(evaluate({...row,watchPlan:{...row.watchPlan,date:'2026-11-20'}}).status,'符合試單');assert.equal(evaluate({...row,watchDaily:{...row.watchDaily,close:85}}).status,'試單失效');assert.notEqual(evaluate({...row,watchRefreshFailed:true}).status,'符合試單');
+const intraday={...row,watchPlan:{...row.watchPlan,date:'2026-12-04'}};
+const current=evaluate(intraday);assert.equal(current.planReady,true);assert.equal(current.comparable,false);assert.equal(current.low,98);assert.equal(current.high,102);assert.equal(current.main,130);assert.equal(current.defense,90);assert.equal(current.portion,20);assert.equal(current.checks.at(-1).ok,null);assert.notEqual(current.status,'符合試單');
+assert.equal(evaluate({...intraday,watchDaily:{...intraday.watchDaily,close:85}}).status,'接近試單');
+assert.equal(evaluate({...intraday,watchDaily:{...intraday.watchDaily,date:'2026-12-04'}}).status,'符合試單');
+assert.equal(evaluate({...intraday,watchDaily:{...intraday.watchDaily,date:'2026-12-04',close:85}}).status,'試單失效');
+assert.equal(evaluate({...intraday,watchDaily:{...intraday.watchDaily,regime:'RiskOff'}}).status,'禁止試單');
+assert.equal(evaluate({...intraday,watchPlan:{...intraday.watchPlan,date:'2026-12-05'}}).main,null);
+assert.equal(evaluate({...intraday,watchPlan:{...intraday.watchPlan,date:'2026-11-20'}}).main,null);
+assert.equal(evaluate({...intraday,watchPlan:{...intraday.watchPlan,tactical:null}}).main,130);
 const core=require('../lib/w3-d112-onoff').computeW3D112OnOff;
 const data=Array.from({length:90},(_,i)=>({date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),taiex:100+i*.1,advance_ratio:65,breadth5:65,institutional_value_twd:100+(i%7)*3,financing_value_twd:1000+i}));data[60]={...data[60],taiex:90,advance_ratio:5,breadth5:30};
 for(let i=0;i<data.length;i++){const x=core(data.slice(0,i+1)),last=x.lastTurnConditions;assert.equal(last.routes.length,3);assert.equal(last.offRoutes.length,4);for(const r of last.offRoutes){assert.equal(r.passed,r.conditions.filter(c=>c.passed).length);assert.equal(r.matched,r.conditions.every(c=>c.passed),r.key+' '+last.date);}if(i===60){assert.equal(last.offRoutes[0].matched,true);assert.equal(last.offTriggered,'system_shock');}}
