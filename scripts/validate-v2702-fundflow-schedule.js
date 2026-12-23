@@ -20,18 +20,19 @@ async function main(){
  const calls=[];
  const sql={query:async (q,args)=>{calls.push({q,args});if(q.includes('MAX(trade_date)::text AS date'))return[{date:'2026-10-28'}];if(q.includes('COUNT(*)::int AS rows FROM market_business_xy2_snapshot'))return[{rows:6}];if(q.includes('COUNT(*)::int AS rows FROM market_capital_flow_money_daily'))return[{rows:200}];return[];}};
  const today=new Date('2026-10-28T14:00:00.000Z'); // 22:00 Taipei
+ const checkInstitutional=async()=>({ok:true});
  const marketGate=async()=>({state:'ready',gate:{sourceDate:'2026-10-28'}});
- const healthy=await runScheduledFundflow({schedule:'15 13 * * 1-5',sql,now:today,marketGate,buildXY:async()=>({ok:true,after:{asOf:'2026-10-28'},skipped:false})});
+ const healthy=await runScheduledFundflow({schedule:'15 13 * * 1-5',sql,now:today,marketGate,checkInstitutional,buildXY:async()=>({ok:true,after:{asOf:'2026-10-28'},skipped:false})});
  assert.equal(healthy.ok,true);
- const noWrite=await runScheduledFundflow({schedule:'55 13 * * 1-5',sql,now:today,marketGate});
+ const noWrite=await runScheduledFundflow({schedule:'55 13 * * 1-5',sql,now:today,marketGate,checkInstitutional});
  assert.equal(noWrite.ok,true);assert.equal(noWrite.reason,'money-already-current');
  assert.equal(calls.filter(x=>x.q.includes('INSERT INTO sync_status')).length,2);
- const fallback=await runScheduledFundflow({schedule:'15 13 * * 1-5',sql,now:today,marketGate,buildXY:async()=>({ok:false,reason:'not-ready',before:{asOf:'2026-10-27'}})});
+ const fallback=await runScheduledFundflow({schedule:'15 13 * * 1-5',sql,now:today,marketGate,checkInstitutional,buildXY:async()=>({ok:false,reason:'not-ready',before:{asOf:'2026-10-27'}})});
  assert.equal(fallback.ok,false);assert.equal(fallback.asOf,'2026-10-27');
  const holiday=await runScheduledFundflow({schedule:'35 13 * * 1-5',sql,now:today,marketGate:async()=>({state:'closed',gate:{sourceDate:'2026-10-27'}})});
  assert.equal(holiday.ok,true);assert.equal(holiday.reason,'closed-market');
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
- assert.ok(html.includes('21:15／21:30／21:50'));assert.ok(html.includes('21:35／21:55'));assert.ok(html.includes('Hobby 排程'));
+ for(const slot of ['21:15','21:30','21:50','21:35','21:55','23:35'])assert.ok(html.includes('<td>'+slot+'</td>'));
  const current=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;
  assert.ok(html.includes(`v${current}`));
  console.log('PASS v2.7.0.2: scheduled slots, no 16:08, protected crons, XY historical gate, idempotent money, holiday, settings, version');

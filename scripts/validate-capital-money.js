@@ -20,9 +20,10 @@ assert(CREATE_SQL.includes('PRIMARY KEY (trade_date, tag_id)'));
 const api=fs.readFileSync('api/capital-flow.js','utf8');
 const config=JSON.parse(fs.readFileSync('vercel.json','utf8'));
 assert(fs.readdirSync('api').filter(x=>x.endsWith('.js')).length<=12,'Vercel Hobby must not exceed 12 API functions');
-assert(api.includes('CAPITAL_CRON_SCHEDULE') && api.includes('refreshMoney(asOf,sql)'));
+assert(api.includes('runScheduledFundflow'));
+assert(fs.readFileSync('lib/market-fundflow-schedule.js','utf8').includes('(refreshMoney||refresh)(today,sql)'));
 assert(!fs.existsSync('api/capital-flow-refresh.js'));
-assert(config.crons.some(x=>x.path==='/api/capital-flow' && x.schedule==='8 8 * * 1-5'));
+assert(config.crons.some(x=>x.path==='/api/capital-flow' && x.schedule==='35 13 * * 1-5'));
 
 assert(front.includes('money1E8') && front.includes('money5E8'));
 assert(front.includes('法人估算淨額（億元）'));
@@ -43,6 +44,9 @@ const fake={query:async (q,args)=>{requests.push({q,args});
  assert.equal(r.ok,true);assert.equal(r.changedRows,198);
  assert.deepEqual(requests.map(x=>x.q),[COVERAGE_SQL,CREATE_SQL,UPSERT_SQL]);
  assert.equal(requests.at(-1).args[1],VERSION);
+ // New-day verification must block money before any calculation/write.
+ const unverified={query:async(q)=>{assert(![CREATE_SQL,UPSERT_SQL,COVERAGE_SQL].includes(q));return [];}};
+ assert.equal((await refreshMoney('2026-12-23',unverified)).ok,false);
  const x=asData({flow_1_e8:'57.125',flow_5_e8:'153.26',core_valid_5:43,core_buy_5:24});
  assert.equal(x.money1E8,57.125);assert.equal(x.money5E8,153.26);assert.equal(x.moneyCoreBuy5,24);
  const stale={query:async(q)=>q===LOAD_SQL?[]:[{price_stocks:1000,prior_stocks:1863}]};
