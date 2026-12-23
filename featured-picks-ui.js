@@ -39,7 +39,7 @@
     if(list.length===0){host.append(addText('p','sz-featured-empty',empty));return;}
     for(const item of list){
       const detail=addText('details','sz-featured-detail','');
-      const row=addText('summary','sz-featured-stock','');
+      const row=addText('summary','sz-featured-stock'+(item.diagnostics?.selectedBranch==='strong'?' sz-featured-stock--strong':''),'');
       row.append(addText('span','sz-featured-rank',String(item.rank||'—')));
       const title=addText('div','sz-featured-name','');
       title.append(addText('b','',item.stock_name||item.stock_code));

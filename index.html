@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f5f7fb">
-  <meta name="stockzone-version" content="2.7.1.8">
+  <meta name="stockzone-version" content="2.7.1.9">
   <title>股域 StockZone</title>
   
 <style id="stockzone-inline-style">
@@ -2800,6 +2800,7 @@ body.mode-analysis #technical .tech-metric:first-child{border-top:0!important}
 .sz-featured-panel .sz-featured-bucket-extended .sz-featured-bucket-title>strong{background:#f0f2f5;color:#66778e}
 .sz-featured-panel .sz-featured-list{display:grid;gap:7px;margin-top:13px}
 .sz-featured-panel .sz-featured-stock{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center;border-radius:12px;padding:10px 11px;border:1px solid #e3eaf3;background:#fff}
+.sz-featured-panel .sz-featured-stock.sz-featured-stock--strong{border-color:#2878d5}
 .sz-featured-panel .sz-featured-rank{color:#869eb6;font-size:11px;font-weight:800}
 .sz-featured-panel .sz-featured-name{display:grid;gap:3px;min-width:0}
 .sz-featured-panel .sz-featured-name b{color:#263e56;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3072,7 +3073,7 @@ body.mode-analysis .sz-entry-verdict{margin:12px 0 15px}
         <button data-manage-jump="watchlist">觀察清單</button>
       </div>
     </nav>
-    <button class="sidebar-foot settings-open" type="button">⚙ 設定 <span>v2.7.1.8</span></button>
+    <button class="sidebar-foot settings-open" type="button">⚙ 設定 <span>v2.7.1.9</span></button>
   </aside>
 
   <div class="main-shell">
@@ -3816,7 +3817,7 @@ body.mode-analysis .sz-entry-verdict{margin:12px 0 15px}
     <tr><td>15:00</td><td>價格資料第一次更新</td></tr>
     <tr><td>16:00</td><td>價格資料第二次檢查</td></tr>
     <tr><td>17:00</td><td>價格資料最後檢查／休市判定</td></tr>
-    <tr><td>21:00</td><td>法人資料同步</td></tr>
+    <tr><td>21:00</td><td>法人官方日報驗證／收盤價逐股配對</td></tr>
     <tr><td>21:15</td><td>信用資料同步／產業資金觀察（XY）更新</td></tr>
     <tr><td>21:30</td><td>處置資訊同步／產業資金觀察（XY）補算</td></tr>
     <tr><td>21:35</td><td>資金流向更新</td></tr>
@@ -3826,7 +3827,7 @@ body.mode-analysis .sz-entry-verdict{margin:12px 0 15px}
     <tr><td>22:00</td><td>大盤環境運算</td></tr>
     <tr><td>22:20</td><td>產業資金觀察（XY）補算</td></tr>
     <tr><td>22:45</td><td>資金流向補算</td></tr>
-    <tr><td>23:35</td><td>大盤環境補算</td></tr>
+    <tr><td>23:35</td><td>法人完整性、資金流向及必要的大盤補算</td></tr>
     </tbody>
   </table>
 </div></details>
@@ -4025,15 +4026,15 @@ body.mode-analysis .sz-entry-verdict{margin:12px 0 15px}
 @media(max-width:570px){#overviewResonanceCard .sz-reslab{padding:11px}#overviewResonanceCard .sz-reslab-controls{gap:6px}#overviewResonanceCard .sz-reslab-dual b{font-size:11px}#overviewResonanceCard .sz-reslab-actions button{flex:1}}
 </style>
 
-  <script src="./capital-flow.js?v=2.7.1.8"></script>
+  <script src="./capital-flow.js?v=2.7.1.9"></script>
   <script src="./lib/position-play-v4.js?v=2.6.8.35"></script>
-  <script src="./lib/trade-orchestrator-v4.js?v=2.7.1.8"></script>
-  <script src="./lib/resonance-lab-v1.js?v=2.7.1.8"></script>
+  <script src="./lib/trade-orchestrator-v4.js?v=2.7.1.9"></script>
+  <script src="./lib/resonance-lab-v1.js?v=2.7.1.9"></script>
   <script src="./lib/stockzone-sr82-browser.js?v=2.6.9.9"></script>
   <script src="./lib/holding-trade-plans.js?v=2.6.9.19"></script>
 <script src="./lib/trade-backup.js?v=2.6.9.19"></script>
   <script src="./lib/holding-trade-review.js?v=2.6.9.19"></script>
-  <script src="./app.js?v=2.7.1.8"></script>
+  <script src="./app.js?v=2.7.1.9"></script>
 
 <style id="v2522-technical">
 #technical.technical-card{padding:16px!important;background:#081827!important;border:1px solid #18344b!important;border-radius:16px!important}
@@ -4519,7 +4520,7 @@ body.mode-screening .fundflow-master-card .fundflow-master-hero{min-height:175px
   #disposal .disposal-price-line small,#disposal .disposal-rule-note{font-size:10.5px!important;}
 }
 </style>
-<script defer src="./featured-picks-ui.js?v=2.7.1.8"></script>
+<script defer src="./featured-picks-ui.js?v=2.7.1.9"></script>
 
 <style id="stockzone-v26811-ui">
 /* v2.6.8.15 | Monetary TOP10 only; legacy industry capital intensity/X20 are unchanged. */
