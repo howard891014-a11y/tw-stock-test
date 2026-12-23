@@ -841,7 +841,7 @@ module.exports=async function handler(req,res){
           reason:state.state==='closed'?'three-price-probes-no-trading':'today-price-not-verified',
           date:state.date,noExternalRequests:true});
       let result;
-      if(action==='chip-institutional')result=await runInstitutionalSync();
+      if(action==='chip-institutional')result=await runInstitutionalSync({date:state.date});
       else if(action==='chip-credit')result=await runCreditTradingSync();
       else if(action==='disposal-twse')result=await runTwseDisposalSync();
       else result=await runTpexDisposalSync();
@@ -852,7 +852,11 @@ module.exports=async function handler(req,res){
         try{marketGap=await runLatestMarketGapRepair({sql:getSql()})}
         catch(e){marketGap={ok:false,error:String(e?.message||e)}}
         if(marketGap.ok){
-          try{fundflow=await warmCurrentEngineFromStoredDb({sql:getSql(),force:false})}
+          try{
+            const sql=getSql(),verified=await require('../lib/institutional-history').readDailyInstitutionalVerification(sql,state.date);
+            fundflow=verified.ok?await warmCurrentEngineFromStoredDb({sql,force:false}):
+              {ok:false,skipped:true,reason:'daily-institutional-not-verified',verification:verified,preservedLastGood:true};
+          }
           catch(e){fundflow={ok:false,error:String(e?.message||e)}}
         }
       }
